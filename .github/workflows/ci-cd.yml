@@ -1,0 +1,205 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# .github/workflows/ci-cd.yml
+#
+# GitHub Actions CI/CD Pipeline
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# WHAT IS CI/CD?
+# ─────────────────────────────────────────────────────────────────────────────
+# CI (Continuous Integration):  Every push runs automated checks so broken
+#   code is caught before it reaches `main`.
+# CD (Continuous Deployment):   When `main` passes all checks, the app is
+#   automatically deployed to production — no manual steps.
+#
+# PIPELINE STAGES
+# ─────────────────────────────────────────────────────────────────────────────
+#  ┌─────────┐    ┌──────────┐    ┌───────────┐    ┌──────────┐
+#  │  Lint   │───▶│   Test   │───▶│   Build   │───▶│  Deploy  │
+#  │ ESLint  │    │Jest+Cypress│   │ Vite SSR  │    │ Fly.io   │
+#  └─────────┘    └──────────┘    └───────────┘    └──────────┘
+#
+# Reference: https://docs.github.com/en/actions
+# ══════════════════════════════════════════════════════════════════════════════
+
+name: CI / CD
+
+on:
+  # Run on every push to any branch.
+  push:
+    branches: ["**"]
+  # Run on every pull request targeting main.
+  pull_request:
+    branches: [main]
+
+# Cancel in-progress runs when a newer push arrives (saves CI minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+
+# ─── JOBS ─────────────────────────────────────────────────────────────────────
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────────────
+  # JOB 1: LINT & TYPE CHECK
+  # Catches code style issues and TypeScript errors early — fast feedback.
+  # ────────────────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          # Cache npm dependencies — speeds up subsequent runs.
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci   # ci = reproducible install from package-lock.json
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript type check
+        run: npm run typecheck
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # JOB 2: UNIT & INTEGRATION TESTS (Jest)
+  # Runs in parallel with lint — no dependency between them.
+  # ────────────────────────────────────────────────────────────────────────────
+  test-unit:
+    name: Unit & Integration Tests (Jest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Run Jest with coverage
+        run: npm run test:coverage
+
+      # Upload coverage report as a CI artefact for later inspection.
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()   # Upload even if tests fail — useful for debugging.
+        with:
+          name: jest-coverage
+          path: coverage/
+          retention-days: 14
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # JOB 3: BUILD
+  # Runs after lint and tests pass. Produces the production artefact.
+  # ────────────────────────────────────────────────────────────────────────────
+  build:
+    name: Build (Vite SSR)
+    runs-on: ubuntu-latest
+    needs: [lint, test-unit]   # Only run if both previous jobs succeed.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      # Cache the build output for the deploy job.
+      - name: Upload build artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-build
+          path: build/
+          retention-days: 1   # Short TTL — only needed for deploy job.
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # JOB 4: E2E TESTS (Cypress)
+  # Runs after build so we test against the production build.
+  # Uses the official Cypress GitHub Action for best caching.
+  # ────────────────────────────────────────────────────────────────────────────
+  test-e2e:
+    name: E2E Tests (Cypress)
+    runs-on: ubuntu-latest
+    needs: [build]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - run: npm ci
+
+      # Download the build produced in the build job.
+      - uses: actions/download-artifact@v4
+        with:
+          name: production-build
+          path: build/
+
+      # Start the server in the background, then run Cypress.
+      - name: Run Cypress E2E tests
+        uses: cypress-io/github-action@v6
+        with:
+          start: npm run start        # Starts the Remix production server.
+          wait-on: "http://localhost:3000"
+          wait-on-timeout: 60
+          browser: chrome
+          record: false               # Set to true + add CYPRESS_RECORD_KEY secret for Cypress Cloud.
+
+      - name: Upload Cypress screenshots (on failure)
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cypress-screenshots
+          path: cypress/screenshots/
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # JOB 5: DEPLOY (only on main branch)
+  # Deploys to Fly.io — a free-tier platform that runs Node.js SSR apps.
+  # Change this job to target Vercel, Railway, Render, etc. as needed.
+  # ────────────────────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to Fly.io
+    runs-on: ubuntu-latest
+    needs: [test-e2e]
+    # Only deploy when merging to main — not on feature branches or PRs.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    environment:
+      name: production
+      url: https://scalable-remix-app.fly.dev   # Replace with your app URL.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy to Fly.io
+        run: flyctl deploy --remote-only
+        env:
+          # Add FLY_API_TOKEN to GitHub repository secrets:
+          # Settings → Secrets and variables → Actions → New repository secret
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

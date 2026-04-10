@@ -1,0 +1,88 @@
+/*
+ * global.css
+ *
+ * Minimal baseline styles. Keeping this small is intentional — the
+ * critical rendering path loads this stylesheet synchronously, so every
+ * byte here delays First Contentful Paint (FCP).
+ *
+ * Performance rule: Put only truly global styles here.
+ * Route-specific styles belong in co-located *.module.css files (zero cost
+ * on routes the user hasn't visited yet).
+ */
+
+/* Box-sizing reset — prevents width calculation surprises */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  /* Design tokens — change one variable to retheme the whole app */
+  --color-primary:    #4f46e5;   /* Indigo-600 */
+  --color-primary-dark: #3730a3; /* Indigo-800 */
+  --color-bg:         #f9fafb;   /* Gray-50 */
+  --color-surface:    #ffffff;
+  --color-text:       #111827;   /* Gray-900 */
+  --color-muted:      #6b7280;   /* Gray-500 */
+  --color-border:     #e5e7eb;   /* Gray-200 */
+  --color-error:      #ef4444;   /* Red-500 */
+
+  --radius-md: 0.5rem;
+  --radius-lg: 1rem;
+
+  --shadow-card: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Fira Code', 'Cascadia Code', monospace;
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  /* Smooth font rendering on macOS */
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+a:hover { text-decoration: underline; }
+
+img {
+  /* Prevent layout shift from images without explicit dimensions */
+  max-width: 100%;
+  display: block;
+}
+
+/* Utility: visually hidden (accessible) */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Error page */
+.error-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  gap: 1rem;
+  text-align: center;
+  padding: 2rem;
+}
+.error-page h1 { font-size: 4rem; color: var(--color-primary); }
+.error-page p  { color: var(--color-muted); font-size: 1.125rem; }

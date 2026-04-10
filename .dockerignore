@@ -1,0 +1,8 @@
+node_modules
+build
+coverage
+cypress/screenshots
+cypress/videos
+.git
+.env*
+*.log

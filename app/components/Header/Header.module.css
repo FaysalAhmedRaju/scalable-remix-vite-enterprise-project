@@ -1,0 +1,91 @@
+/*
+ * Header.module.css
+ *
+ * CSS Modules scope every class name to this file automatically.
+ * Vite processes these at build time — the class `.header` becomes
+ * something like `Header_header__3kFz` — zero collision risk across files.
+ *
+ * This stylesheet is code-split: it's only loaded when Header.tsx is
+ * included in the current route bundle (which for root layout = always).
+ */
+
+.skipLink {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--color-primary);
+  color: #fff;
+  padding: 0.5rem 1rem;
+  border-radius: 0 0 var(--radius-md) 0;
+  font-weight: 600;
+  z-index: 999;
+}
+.skipLink:focus {
+  left: 0;
+}
+
+.header {
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  /* GPU-composite stacking context so sticky header doesn't repaint on scroll */
+  will-change: transform;
+}
+
+.inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.brandIcon {
+  font-size: 1.5rem;
+}
+
+.nav {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.navList {
+  display: flex;
+  gap: 0.25rem;
+  list-style: none;
+}
+
+.navLink {
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  color: var(--color-muted);
+  transition: color 0.15s, background 0.15s;
+  text-decoration: none;
+}
+
+.navLink:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.active {
+  color: var(--color-primary) !important;
+  background: #eef2ff;
+}
